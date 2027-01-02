@@ -102,13 +102,15 @@ function architecture(){
  if(model==="leaderboard"){a=node("Game servers",p.writes+" updates/s")+'<span class="arrow">→</span>'+node("Score partitions",p.shards+" shards",failed)+'<span class="arrow">→</span>'+node("Rank merge","global top "+p.topk)}
  if(model==="reservation"){a=node("Booking clients",p.contenders+" contenders")+'<span class="arrow">→</span>'+node("Inventory authority",p.rooms+" rooms",failed,p.regions>1)+'<span class="arrow">→</span>'+node("Hold / expiry",p.hold+"s TTL")}
  if(model==="payment"){a=node("Payment clients",p.traffic+" attempts/s")+'<span class="arrow">→</span>'+node("Payment API","idempotency "+(p.idempotent?"ON":"OFF"),failed)+'<span class="arrow">→</span>'+node("Ledger",p.replicas+" replicas")+'<span class="arrow">→</span>'+node("Settlement","reconciliation")}
-\n
+
+
  if(model==="hashring"){a=node("Clients","key hash")+'<span class="arrow">→</span>'+node("Hash ring",p.nodes+" hosts")+'<span class="arrow">→</span>'+node("Virtual nodes",p.vnodes+" / host")+'<span class="arrow">→</span>'+node("Key space",fmt(p.keys)+" keys",failed,p.remove>0)}
  if(model==="kv"){a=node("Clients","GET / PUT")+'<span class="arrow">→</span>'+node("Partitioner",p.partitions+" partitions")+'<span class="arrow">→</span>'+node("Replica set",p.replicas+" copies",failed)+'<span class="arrow">→</span>'+node("Quorum","R="+p.read+" W="+p.write)}
  if(model==="notify"){a=node("Product events",p.events+" / s")+'<span class="arrow">→</span>'+node("Notification queue","durable")+'<span class="arrow">→</span>'+node("Fan-out",p.channels+" channels",failed)+'<span class="arrow">→</span>'+node("Delivery workers",p.retries+" retries")}
  if(model==="email"){a=node("Mail API",p.emails+" / s")+'<span class="arrow">→</span>'+node("Delivery queue","retry + DLQ")+'<span class="arrow">→</span>'+node("SMTP workers",p.workers+" workers",failed)+'<span class="arrow">→</span>'+node("Recipient MX",p.bounce+"% bounces")}
  if(model==="exchange"){a=node("Order gateways",p.orders+" orders/s")+'<span class="arrow">→</span>'+node("Sequencer","per instrument")+'<span class="arrow">→</span>'+node("Matching engine",p.partitions+" partitions",failed)+'<span class="arrow">→</span>'+node("Replicated log",p.replicas+" copies",false,p.lag>1000)}
-\n $("architecture").innerHTML=a+'<div class="arch-caption">'+(failed?"Failure injected · observe degraded behaviour":"Healthy topology · inject a failure to test resilience")+'</div>';
+
+ $("architecture").innerHTML=a+'<div class="arch-caption">'+(failed?"Failure injected · observe degraded behaviour":"Healthy topology · inject a failure to test resilience")+'</div>';
 }
 function calculate(){
  let availability,latency,throughput,risk,outcome,tradeoff,interview,explanation;
@@ -138,7 +140,7 @@ function calculate(){
  tradeoff="Higher hit rate reduces latency and database load. Invalidation is hard: TTLs bound staleness but do not guarantee immediate freshness. Cache stampedes can overload the origin after expiry.";
  interview="A user updates their profile but sees old data on refresh. Design cache invalidation while protecting the database from a thundering herd.";
  explanation="Discuss write-through vs cache-aside, TTL, explicit invalidation, versioning, request coalescing, stale-while-revalidate and cache stampede protection.";
- }else{
+ }else if(model==="queue"){
  const incoming=p.producers,capacity=failed?0:p.consumers*p.rate,backlog=Math.max(0,incoming-capacity);availability=failed?0:capacity>=incoming?99.9:99.5;latency=Math.round(15+backlog/Math.max(1,p.consumers)*.08);throughput=Math.min(incoming,capacity);risk=p.retries>0?"MEDIUM":"LOW";
  outcome=failed?"Consumers are unavailable. Producers can continue only while the queue has capacity; backlog grows and end-to-end latency rises.":backlog>0?"Incoming rate exceeds processing capacity. Queue depth grows by roughly "+fmt(backlog)+" messages each second.":"Consumers can keep up with producers; backlog should remain bounded.";
  tradeoff="More consumers increase throughput until another bottleneck appears. At-least-once delivery plus retries can duplicate work; idempotent consumers or deduplication protect side effects.";
