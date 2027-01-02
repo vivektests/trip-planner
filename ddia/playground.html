@@ -26,6 +26,11 @@
 <button class="scenario" data-model="leaderboard"><b>17 · Gaming leaderboard</b><small>Ranking writes, top-K reads</small></button>
 <button class="scenario" data-model="reservation"><b>18 · Hotel reservation</b><small>Inventory races, holds, overselling</small></button>
 <button class="scenario" data-model="payment"><b>19 · Payment & digital wallet</b><small>Retries, idempotency, ledger</small></button>
+<button class="scenario" data-model="hashring"><b>20 · Consistent hashing</b><small>Virtual nodes, skew, node churn</small></button>
+<button class="scenario" data-model="kv"><b>21 · Distributed key-value store</b><small>Partitioning, replicas, quorum, repair</small></button>
+<button class="scenario" data-model="notify"><b>22 · Notification system</b><small>Fan-out, retries, channel failures</small></button>
+<button class="scenario" data-model="email"><b>23 · Distributed email service</b><small>Delivery queues, retries, bounce handling</small></button>
+<button class="scenario" data-model="exchange"><b>24 · Stock exchange</b><small>Order matching, sequencing, durability</small></button>
 </div></section>
 <section class="panel"><h2>System parameters</h2><div id="controls"></div><div class="actions"><button class="btn" id="run">▶ Run 100 requests</button><button class="btn secondary" id="fail">⚡ Inject failure</button><button class="btn secondary" id="heal">↻ Heal / recover</button><button class="btn secondary" id="reset">Reset scenario</button></div><p class="hint">Changes apply immediately. Run requests to add an observation to the event log.</p></section>
 </aside>
@@ -64,7 +69,12 @@ geo:{name:"PROXIMITY / MAPS",defaults:{users:500000,updates:4,shards:16,radius:5
 metrics:{name:"METRICS & EVENT AGGREGATION",defaults:{events:100000,cardinality:1000000,window:60,loss:0},fields:[["events","Events / s",1000,1000000,1000,"Telemetry or ad-click event ingest."],["cardinality","Distinct series / keys",1000,10000000,1000,"High cardinality increases index and memory cost."],["window","Aggregation window (s)",1,600,1,"Longer windows reduce update overhead but delay results."],["loss","Events dropped (%)",0,20,1,"Loss can bias metrics and billing/advertising aggregates."]] },
 leaderboard:{name:"REAL-TIME GAMING LEADERBOARD",defaults:{players:1000000,writes:20000,shards:8,topk:100},fields:[["players","Active players",1000,10000000,1000,"Number of ranked players."],["writes","Score updates / s",100,100000,100,"High write rates make sorted-set updates expensive."],["shards","Leaderboard shards",1,64,1,"Sharding improves write scale but complicates global rank."],["topk","Top-K requested",10,10000,10,"Global top-K requires merging shard candidates or a central index."]] },
 reservation:{name:"HOTEL RESERVATION",defaults:{rooms:100,contenders:30,hold:300,regions:2},fields:[["rooms","Rooms remaining",1,1000,1,"Inventory for a room/date combination."],["contenders","Concurrent buyers",1,500,1,"Competing requests for the same inventory."],["hold","Reservation hold (s)",30,900,30,"Temporary holds prevent indefinite inventory locking."],["regions","Write regions",1,5,1,"Multi-region writes increase conflict and oversell risk without a single authority or coordination."]] },
-payment:{name:"PAYMENT / DIGITAL WALLET",defaults:{retries:3,idempotent:1,replicas:3,traffic:5000},fields:[["retries","Client retry attempts",0,10,1,"Timeouts can leave the client unsure whether the charge succeeded."],["idempotent","Idempotency key enabled",0,1,1,"1 = repeated requests map to one logical payment."],["replicas","Ledger replicas",1,5,1,"Replicas improve availability; durability depends on acknowledgement policy."],["traffic","Payment attempts / s",10,50000,100,"Transaction volume."]] }
+payment:{name:"PAYMENT / DIGITAL WALLET",defaults:{retries:3,idempotent:1,replicas:3,traffic:5000},fields:[["retries","Client retry attempts",0,10,1,"Timeouts can leave the client unsure whether the charge succeeded."],["idempotent","Idempotency key enabled",0,1,1,"1 = repeated requests map to one logical payment."],["replicas","Ledger replicas",1,5,1,"Replicas improve availability; durability depends on acknowledgement policy."],["traffic","Payment attempts / s",10,50000,100,"Transaction volume."]] },
+hashring:{name:"CONSISTENT HASHING",defaults:{nodes:8,vnodes:100,keys:1000000,remove:0},fields:[["nodes","Physical nodes",2,64,1,"Physical storage nodes in the ring."],["vnodes","Virtual nodes per host",1,500,1,"More virtual nodes generally smooth key distribution."],["keys","Keys in the cluster",10000,10000000,10000,"Total keys distributed across the ring."],["remove","Nodes removed",0,4,1,"Simulate node churn and the remapping blast radius."]] },
+kv:{name:"DISTRIBUTED KEY-VALUE STORE",defaults:{partitions:16,replicas:3,read:2,write:2},fields:[["partitions","Partitions",1,128,1,"Hash partitions distribute keys."],["replicas","Replica count N",1,7,1,"Copies per key."],["read","Read quorum R",1,7,1,"Replica responses required for reads."],["write","Write quorum W",1,7,1,"Replica acknowledgements required for writes."]] },
+notify:{name:"NOTIFICATION SYSTEM",defaults:{events:5000,channels:3,retries:4,fail:0},fields:[["events","Notifications / s",100,50000,100,"Incoming notification events."],["channels","Delivery channels",1,4,1,"Push, email, SMS and in-app delivery fan-out."],["retries","Retry attempts",0,10,1,"Retries increase eventual delivery but require deduplication."],["fail","Unavailable channels",0,3,1,"Number of channels temporarily failing."]] },
+email:{name:"DISTRIBUTED EMAIL SERVICE",defaults:{emails:10000,workers:100,retry:3,bounce:2},fields:[["emails","Emails queued / s",100,100000,100,"Inbound/outbound email rate."],["workers","Delivery workers",1,1000,1,"Each worker can deliver an illustrative 100 emails per second."],["retry","Retry attempts",0,10,1,"Temporary SMTP failures should be retried with backoff."],["bounce","Bounce / reject rate (%)",0,30,1,"Permanent failures must not be retried forever."]] },
+exchange:{name:"STOCK EXCHANGE",defaults:{orders:50000,partitions:8,replicas:3,lag:0},fields:[["orders","Orders / s",100,500000,100,"Incoming order and cancel rate."],["partitions","Independent instruments / partitions",1,64,1,"Partition by instrument to preserve per-symbol order."],["replicas","Durable replicas",1,5,1,"Replicated log copies for recovery."],["lag","Replication lag (ms)",0,5000,50,"Replica lag affects recovery and read models."]] }
 };
 let model="replication",p={},failed=false,requests=0,logs=[];
 const fmt=n=>Math.round(n).toLocaleString("en-IN");
@@ -92,6 +102,12 @@ function architecture(){
  if(model==="leaderboard"){a=node("Game servers",p.writes+" updates/s")+'<span class="arrow">→</span>'+node("Score partitions",p.shards+" shards",failed)+'<span class="arrow">→</span>'+node("Rank merge","global top "+p.topk)}
  if(model==="reservation"){a=node("Booking clients",p.contenders+" contenders")+'<span class="arrow">→</span>'+node("Inventory authority",p.rooms+" rooms",failed,p.regions>1)+'<span class="arrow">→</span>'+node("Hold / expiry",p.hold+"s TTL")}
  if(model==="payment"){a=node("Payment clients",p.traffic+" attempts/s")+'<span class="arrow">→</span>'+node("Payment API","idempotency "+(p.idempotent?"ON":"OFF"),failed)+'<span class="arrow">→</span>'+node("Ledger",p.replicas+" replicas")+'<span class="arrow">→</span>'+node("Settlement","reconciliation")}
+\n
+ if(model==="hashring"){a=node("Clients","key hash")+'<span class="arrow">→</span>'+node("Hash ring",p.nodes+" hosts")+'<span class="arrow">→</span>'+node("Virtual nodes",p.vnodes+" / host")+'<span class="arrow">→</span>'+node("Key space",fmt(p.keys)+" keys",failed,p.remove>0)}
+ if(model==="kv"){a=node("Clients","GET / PUT")+'<span class="arrow">→</span>'+node("Partitioner",p.partitions+" partitions")+'<span class="arrow">→</span>'+node("Replica set",p.replicas+" copies",failed)+'<span class="arrow">→</span>'+node("Quorum","R="+p.read+" W="+p.write)}
+ if(model==="notify"){a=node("Product events",p.events+" / s")+'<span class="arrow">→</span>'+node("Notification queue","durable")+'<span class="arrow">→</span>'+node("Fan-out",p.channels+" channels",failed)+'<span class="arrow">→</span>'+node("Delivery workers",p.retries+" retries")}
+ if(model==="email"){a=node("Mail API",p.emails+" / s")+'<span class="arrow">→</span>'+node("Delivery queue","retry + DLQ")+'<span class="arrow">→</span>'+node("SMTP workers",p.workers+" workers",failed)+'<span class="arrow">→</span>'+node("Recipient MX",p.bounce+"% bounces")}
+ if(model==="exchange"){a=node("Order gateways",p.orders+" orders/s")+'<span class="arrow">→</span>'+node("Sequencer","per instrument")+'<span class="arrow">→</span>'+node("Matching engine",p.partitions+" partitions",failed)+'<span class="arrow">→</span>'+node("Replicated log",p.replicas+" copies",false,p.lag>1000)}
 \n $("architecture").innerHTML=a+'<div class="arch-caption">'+(failed?"Failure injected · observe degraded behaviour":"Healthy topology · inject a failure to test resilience")+'</div>';
 }
 function calculate(){
@@ -128,6 +144,37 @@ function calculate(){
  tradeoff="More consumers increase throughput until another bottleneck appears. At-least-once delivery plus retries can duplicate work; idempotent consumers or deduplication protect side effects.";
  interview="A consumer crashes after charging a card but before acknowledging the message. How do you avoid charging twice?";
  explanation="Discuss at-most-once vs at-least-once, idempotency keys, visibility timeouts, DLQs, ordering, partition count and backpressure.";
+
+ }else if(model==="hashring"){
+ const remain=p.nodes-p.remove;availability=remain>0?99.9:0;latency=Math.round(3+p.vnodes/100+p.remove*5);throughput=Math.round(remain*10000);risk=p.vnodes<10?"HIGH":p.remove>0?"MEDIUM":"LOW";
+ outcome=remain<=0?"All storage nodes are gone.":p.remove>0?"Only keys mapped to removed ring ranges need remapping; unaffected keys stay put. More virtual nodes usually improve balance.":"Keys are distributed around the ring. Virtual nodes reduce variance in ownership.";
+ tradeoff="Consistent hashing limits remapping when membership changes, but virtual-node count and replication placement affect balance and failure domains.";
+ interview="A cache cluster scales from 10 to 11 nodes. How do you avoid moving nearly every key?";
+ explanation="Discuss ring ownership, virtual nodes, replication factor, hot keys, weighted nodes and rebalancing.";
+ }else if(model==="kv"){
+ const overlap=p.read+p.write>p.replicas;availability=failed?75:99.9;latency=Math.round(5+Math.max(p.read,p.write)*8);throughput=Math.round(50000/Math.max(p.read,p.write));risk=overlap?"LOW*":"HIGH";
+ outcome=overlap?"R + W > N gives quorum intersection under the usual assumptions.":"R + W ≤ N permits read/write quorum sets that do not overlap, so stale reads are possible.";
+ tradeoff="Tune N/R/W against latency and failure tolerance. Quorum intersection is not a complete linearizability guarantee; conflict resolution and hinted handoff matter.";
+ interview="Design a highly available key-value store. What consistency guarantee do your read and write quorums provide?";
+ explanation="Discuss partitioning, replication, quorum overlap, vector clocks/versions, read repair, hinted handoff and anti-entropy.";
+ }else if(model==="notify"){
+ const good=Math.max(0,p.channels-p.fail),work=p.events*p.channels;availability=good>0?Math.round(good/p.channels*99.9):0;latency=Math.round(10+p.retries*12+p.fail*40);throughput=Math.round(p.events*good/Math.max(1,p.channels));risk=p.retries>0?"MEDIUM":"LOW";
+ outcome=good===0?"All delivery channels are unavailable. Persist events and retry asynchronously; do not block the core product request.":p.fail>0?"Some channels are degraded. Per-channel queues and retry policies let healthy channels continue independently.":"Notification fan-out is healthy. Delivery receipts and preference checks should be tracked per channel.";
+ tradeoff="Asynchronous fan-out isolates the product API from provider outages. Retries improve delivery but can duplicate notifications unless events carry idempotency keys.";
+ interview="How would you send push, SMS and email notifications reliably when one provider is down?";
+ explanation="Discuss event-driven fan-out, user preferences, rate limits, provider failover, retry with jitter, DLQ and dedupe.";
+ }else if(model==="email"){
+ const cap=p.workers*100;availability=failed?0:99.9;latency=Math.round(10+Math.max(0,p.emails-cap)/Math.max(1,p.workers)*.1+p.retry*8);throughput=Math.round(Math.min(p.emails,cap));risk=p.bounce>10?"HIGH":"LOW";
+ outcome=failed?"Delivery workers are unavailable. Keep mail in a durable queue and resume when workers recover.":p.emails>cap?"Queue depth grows faster than SMTP workers can drain it. Scale workers carefully and respect recipient-domain limits.":"Delivery capacity can keep up; permanent bounces should be suppressed rather than retried.";
+ tradeoff="Email delivery is asynchronous and provider-dependent. Retry transient 4xx errors with backoff; treat permanent 5xx failures as bounces and prevent retry storms.";
+ interview="How would you build a bulk email service that avoids duplicate sends and protects recipient domains?";
+ explanation="Discuss SMTP response classes, per-domain throttling, bounce processing, suppression lists, idempotency and delivery status.";
+ }else if(model==="exchange"){
+ const per=p.orders/p.partitions;availability=failed?95:99.99;latency=Math.round(1+per/500+p.replicas*2+p.lag/100);throughput=Math.round(Math.min(p.orders,p.partitions*100000));risk=p.lag>1000?"HIGH":"LOW";
+ outcome=per>100000?"An instrument partition is overloaded. Increase partition capacity carefully while preserving strict order for each instrument.":p.lag>1000?"Replicas are far behind; failover may require replay and careful leader fencing.":"Sequencing and matching can preserve deterministic order per instrument; the replicated log supports recovery.";
+ tradeoff="Low-latency matching needs deterministic ordering and a single authoritative sequence per instrument. Replication improves recovery but adds acknowledgement latency.";
+ interview="How do you process concurrent buy and sell orders fairly and recover without executing an order twice?";
+ explanation="Discuss per-symbol sequencing, order book data structures, append-only logs, idempotent order IDs, deterministic replay and failover fencing.";
  }
  return {availability,latency,throughput,risk,outcome,tradeoff,interview,explanation};
 }
