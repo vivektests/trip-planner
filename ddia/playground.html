@@ -5,6 +5,17 @@
 </style></head><body>
 <header><div class="wrap"><a class="back" href="index.html">← DDIA learning library</a><div class="eyebrow">Interactive systems lab · interview practice</div><h1>Distributed Systems Playground</h1><p>Change architecture and workload parameters, inject failures, then observe how availability, consistency, latency and throughput move together. These are teaching models—not production benchmarks.</p></div></header>
 <main><section class="intro"><strong>Experiment, don't memorise.</strong> Pick a system, predict what should happen, change one variable at a time, and explain the trade-off as if you were at a system-design interview.</section>
+<section class="panel" id="estimator"><h2>Interview warm-up · back-of-the-envelope estimator</h2><p class="hint">Estimate scale before choosing architecture. Change assumptions to see average/peak traffic, storage growth and bandwidth. Simplified estimates; adjust for compression, replication and actual access patterns.</p><div class="cols"><div>
+<div class="field"><div class="field-top"><label for="est-dau">Daily active users</label><output id="est-dau-v">1,000,000</output></div><input id="est-dau" type="range" min="10000" max="100000000" step="10000" value="1000000"></div>
+<div class="field"><div class="field-top"><label for="est-req">Requests per user per day</label><output id="est-req-v">50</output></div><input id="est-req" type="range" min="1" max="500" step="1" value="50"></div>
+<div class="field"><div class="field-top"><label for="est-kb">Average payload (KB)</label><output id="est-kb-v">20</output></div><input id="est-kb" type="range" min="1" max="500" step="1" value="20"></div>
+<div class="field"><div class="field-top"><label for="est-days">Retention (days)</label><output id="est-days-v">365</output></div><input id="est-days" type="range" min="1" max="3650" step="1" value="365"></div>
+</div><div class="metrics" style="align-content:start">
+<div class="metric"><small>Average requests / s</small><b id="est-rps">579</b><em>daily requests ÷ 86,400</em></div>
+<div class="metric"><small>Peak requests / s</small><b id="est-peak">1,736</b><em>assumes 3× peak factor</em></div>
+<div class="metric"><small>Daily payload volume</small><b id="est-daily">1.0 TB</b><em>before compression / replication</em></div>
+<div class="metric"><small>Retention storage</small><b id="est-storage">365 TB</b><em>raw payload estimate</em></div>
+</div></div><p class="hint" id="est-bandwidth">Approximate peak ingress: 34.7 MB/s. Add replication, indexes, metadata, retries and safety headroom separately.</p></section>
 <div class="layout"><aside>
 <section class="panel"><h2>Choose a system</h2><div class="scenario-list" id="scenarios">
 <button class="scenario active" data-model="replication"><b>01 · Leader–follower</b><small>Replication lag, failover, stale reads</small></button>
@@ -189,5 +200,8 @@ $("fail").addEventListener("click",()=>{failed=true;log(model==="replication"?"L
 $("heal").addEventListener("click",()=>{failed=false;log("Node recovered. Reconciliation, catch-up or backlog draining may still be required.","ok");render()});
 $("reset").addEventListener("click",()=>load(model));
 load("replication");
+function estimate(){const dau=+$("est-dau").value,req=+$("est-req").value,kb=+$("est-kb").value,days=+$("est-days").value;const daily=dau*req,rps=daily/86400,peak=rps*3,bytes=daily*kb*1024,storage=bytes*days;const fmtBytes=b=>b>=1e12?(b/1e12).toFixed(1)+" TB":b>=1e9?(b/1e9).toFixed(1)+" GB":(b/1e6).toFixed(1)+" MB";$("est-dau-v").textContent=dau.toLocaleString("en-IN");$("est-req-v").textContent=req.toLocaleString("en-IN");$("est-kb-v").textContent=kb+" KB";$("est-days-v").textContent=days.toLocaleString("en-IN");$("est-rps").textContent=Math.round(rps).toLocaleString("en-IN");$("est-peak").textContent=Math.round(peak).toLocaleString("en-IN");$("est-daily").textContent=fmtBytes(bytes);$("est-storage").textContent=fmtBytes(storage);$("est-bandwidth").textContent="Approximate peak ingress: "+(peak*kb*1024/1e6).toFixed(1)+" MB/s. Add replication, indexes, metadata, retries and safety headroom separately.";}
+["est-dau","est-req","est-kb","est-days"].forEach(id=>$(id).addEventListener("input",estimate));estimate();
+
 })();
 </script></body></html>
