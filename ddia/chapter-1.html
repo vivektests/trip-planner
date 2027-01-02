@@ -1,0 +1,225 @@
+DDIA Chapter 1 — Reliable, Scalable, and Maintainable Applications
+DDIA · Study notes
+Chapter 1: Reliable, Scalable, and Maintainable Applications
+A practical, example-driven guide to the foundations of data-intensive systems: what good systems must achieve, how to reason about their behaviour, and how to make trade-offs explicit.
+Based on the themes of Designing Data-Intensive Applications by Martin Kleppmann. Explanations and examples are original study notes, not a reproduction of the book.
+Navigate
+Chapter map
+1. Thinking about data systems
+2. Reliability
+3. Hardware, software and human faults
+4. Scalability
+5. Describing load
+6. Describing performance
+7. Coping with load
+8. Maintainability
+9. Operability
+10. Simplicity
+11. Evolvability
+12. Summary and interview revision
+1 · The big picture
+Thinking about data systems
+Modern applications rarely rely on one database alone. A typical system combines databases, caches, search indexes, message queues, analytics stores and application services. Each component has a specialised job.
+ApplicationAPI / business logicCacheDatabaseSearch indexMessage queueevents / async work
+A simplified application architecture. Components can be combined to provide one user-facing capability.
+Why this matters
+Data systems are composed: no single technology is best at every task.
+Responsibilities overlap: the same data may exist in a database, cache and search index.
+Design requires trade-offs: speed, correctness, availability, cost and complexity can pull in different directions.
+Example — product catalogue. A relational database stores authoritative product records; a cache serves popular product pages quickly; a search engine supports typo-tolerant queries; a queue sends product updates to downstream systems. The database may be the source of truth while the other components hold derived copies.
+Key idea: Evaluate the complete data system, not just the database brand or framework used by one component.
+2 · Quality attribute
+Reliability
+A system is reliable when it continues to behave correctly, even when things go wrong. “Correctly” depends on the product: a banking system must protect balances; a photo app should not lose uploaded photos; a navigation app should provide useful directions.
+What does correct behaviour include?
+Performing the function the user expects.
+Tolerating mistakes made by users or clients.
+Maintaining acceptable performance under expected conditions.
+Preventing unauthorised access and misuse.
+Preserving important data and avoiding corruption.
+Example — money transfer. If a transfer request is retried because the client times out, the system must not debit the sender twice. An idempotency key can let the server recognise that a retry is the same logical request.
+Reliability is not simply “the server is up”
+A service can respond to every request and still be unreliable if it returns incorrect data, loses writes, exposes private information or silently duplicates operations.
+Reliable systemCorrect resultsData integrityAvailabilitySecurity
+Reliability has multiple dimensions; uptime alone is not enough.
+3 · What can go wrong?
+Hardware, software and human faults
+A fault is one component deviating from its specification. A failure is when the overall system stops providing its required service. Good design tries to prevent faults where possible and limit their consequences when they occur.
+Hardware faultsDisk, memory, power supply, network switch or machine failure. Components may fail independently or due to a shared cause.
+Software faultsBugs, resource leaks, unexpected input, overload, dependency failures or a process stuck in a bad state.
+Human errorsWrong deployment, incorrect configuration, accidental deletion, poor operational procedure or misunderstood dashboards.
+How to reduce the impact
+Fault type
+Example
+Defence
+Hardware
+A machine loses power.
+Replication, backups, redundant power/network, automatic failover.
+Software
+A bug causes a memory leak.
+Testing, monitoring, process isolation, limits, gradual rollout and rollback.
+Human
+An operator deletes the wrong dataset.
+Peer review, least privilege, dry runs, confirmation steps and tested backups.
+Fault tolerance versus fault prevention
+Prevention reduces the chance of a fault. Fault tolerance makes the system continue operating despite a fault. For example, validating configuration before deployment is prevention; running multiple replicas across failure domains is tolerance.
+Important distinction: Replication is not a substitute for backup. If an accidental deletion is replicated, every replica may faithfully delete the data. Backups provide a recovery point.
+4 · Growth
+Scalability
+Scalability is a system's ability to cope as load increases. It does not mean “the system is fast” or “the system uses many servers.” A scalable design explains what happens when traffic, data volume or complexity grows.
+Ask a measurable question
+Instead of asking “Is it scalable?”, define the load and the target: “Can the service handle twice as many requests per second while keeping p95 latency below 250 ms and error rate below 0.1%?”
+Example. An online store currently receives 500 requests/second. During a sale it may receive 5,000 requests/second. The engineering question is how each component behaves at that load: API servers, database, cache, payment provider and queue.
+Vertical scaling (scale up)Horizontal scaling (scale out)One serverMore CPU / RAMServer AServer BServer CServer DDistribute requests
+Scale up adds resources to a machine; scale out adds machines and distributes work.
+Common scaling approaches
+Scale up: use a larger machine. Often simpler, but has hardware and cost limits.
+Scale out: add more machines. Can increase capacity, but introduces coordination, networking and distributed-state complexity.
+Partitioning: split data or work across nodes, for example by customer ID or region.
+Caching: avoid repeating expensive work for frequently requested data.
+Trade-off: A single-node design may be the right starting point. Distribution should solve a demonstrated bottleneck, not be added only because it sounds sophisticated.
+5 · Workload model
+Describing load
+Before choosing a scaling strategy, describe what the system actually does. A load parameter is a number that captures an important aspect of demand.
+Typical load parameters
+Requests per second (RPS), and the mix of read versus write requests.
+Number of active users and concurrent sessions.
+Read/write ratio, average request size and payload size.
+Data stored, data growth per day and retention period.
+Fan-out: how many downstream calls one request triggers.
+Traffic distribution: steady, bursty, seasonal or skewed toward a few hot keys.
+Example — social feed. A user opening a feed may trigger one request that reads 100 posts, fetches author details and checks media metadata. A single page view can create many backend operations. Measuring only page views hides this fan-out.
+Worked load estimate
+Assume 100,000 daily active users, each opening the feed 20 times/day. That is 2,000,000 feed opens/day. The daily average is:
+2,000,000 / 86,400 ≈ 23.1 feed requests/second
+If peak traffic is 8 times the average, plan for roughly 185 feed requests/second before accounting for fan-out and safety margin.
+Lesson: Average load is not peak load. Record assumptions and validate them with production measurements.
+6 · Performance model
+Describing performance
+Performance describes how a system behaves under a particular load. Two useful measures are response time (what a user experiences) and throughput (how much work is completed per unit time).
+Latency and response time
+Latency is the time a request spends waiting or travelling before processing can complete. Response time is the time observed by the client, including service time, network delay, queueing and other waits. In everyday engineering discussions the terms are sometimes used loosely; define exactly what is being measured.
+Why percentiles matter
+An average can hide a bad experience for a minority of users. Sort response times and examine percentiles:
+Metric
+Meaning
+Example interpretation
+p50
+Median; half of requests are at or below this value.
+Typical request is 80 ms or faster.
+p95
+95% of requests are at or below this value.
+5% take longer than 250 ms.
+p99
+99% are at or below this value.
+1% take longer than 900 ms.
+p99.9
+99.9% are at or below this value.
+Useful for very large request volumes.
+p50p95p99Response time →Illustrative distribution, not measured data
+The tail can be much slower than the typical request. The exact curve depends on the workload.
+Tail latency and fan-out
+When one user request waits for many parallel services, the overall request may be held up by the slowest dependency. Even if each dependency is usually fast, the chance that at least one is slow increases as the number of dependencies grows.
+Example. A page waits for 20 services in parallel. If each service independently has a 1% chance of exceeding a latency threshold, the chance that at least one is slow is approximately 1 − 0.99²⁰ ≈ 18.2%. This simplified calculation assumes independence, but it shows why tail latency matters.
+Load testing
+Use realistic request mixes, data sizes, concurrency and warm-up behaviour. Track throughput, p50/p95/p99 latency, error rate, saturation (CPU, memory, connections, queue depth) and cost. A benchmark without a representative workload can be misleading.
+7 · Scaling strategy
+Coping with load
+Different workloads need different architectures. Some systems have a small number of expensive operations; others handle huge numbers of simple requests. A design should follow the shape of the workload.
+Elastic versus manually scaled systems
+Elastic: resources are automatically added or removed as load changes. Useful for variable demand, but autoscaling needs good signals and may react too slowly to sudden spikes.
+Manually scaled: capacity is provisioned deliberately. Can be predictable for stable workloads, but requires forecasting and operational planning.
+Stateless services and stateful data
+Application servers are often easier to scale horizontally when they keep little or no session state locally. Shared state can live in a database, cache or dedicated session store. Stateful components can scale too, but partitioning, replication and coordination require careful design.
+Common techniques and their costs
+Technique
+Helps with
+New concern
+Caching
+Repeated reads and expensive computation
+Stale data, invalidation, cache stampede
+Load balancing
+Distributing requests across instances
+Health checks, uneven load, sticky sessions
+Replication
+Read capacity and availability
+Consistency, replication lag, failover
+Partitioning / sharding
+Data or write volume beyond one node
+Hot partitions, cross-shard queries, rebalancing
+Queues
+Absorbing bursts and decoupling work
+Backlog, retries, ordering, duplicate delivery
+Backpressure / rate limits
+Protecting overloaded dependencies
+Rejected or delayed user work
+ClientsLoad balancerApp instance AApp instance BApp instance CData store
+A load balancer can distribute stateless application requests. The shared data store may become the bottleneck.
+Practical rule: Measure first, find the bottleneck, then choose the smallest change that addresses it. Scaling the web tier will not fix a saturated database.
+8 · Long-term quality
+Maintainability
+Most software cost is often incurred after the first version ships. A maintainable system is easier for people to operate, understand, modify and extend as requirements change.
+The chapter frames maintainability around three design principles: operability, simplicity and evolvability.
+MaintainabilityOperabilitySimplicityEvolvability
+The three principles reinforce each other.
+8.1 Operability
+Make it easy for operations teams—and developers on call—to keep the system healthy. Good operational tooling helps people see what is happening and take safe action.
+Useful metrics, logs, traces and actionable alerts.
+Repeatable deployment, rollback and recovery procedures.
+Automation for routine tasks, with clear manual escape hatches.
+Capacity planning, dependency visibility and tested backups.
+Runbooks that explain diagnosis and recovery, not just commands.
+Example. A service exposes request rate, error rate, p95 latency, queue depth and database connection usage. An alert fires on sustained user-visible errors, not merely because CPU briefly reaches 80%.
+8.2 Simplicity
+As systems grow, accidental complexity accumulates: special cases, hidden coupling, duplicated logic and abstractions that make behaviour hard to understand. Simplicity means reducing this complexity, not necessarily reducing the number of features.
+Use clear boundaries and well-defined responsibilities.
+Prefer straightforward data flow over surprising hidden behaviour.
+Remove obsolete code and unnecessary configuration.
+Use abstractions that hide genuine complexity without hiding important trade-offs.
+Example. If five services each implement their own slightly different retry logic, failures may amplify. A shared, well-documented retry policy with timeouts and a retry budget can make behaviour easier to reason about.
+8.3 Evolvability
+Requirements, business rules and technologies change. Evolvability (often called extensibility or modifiability) is the ease with which a system can adapt without becoming fragile.
+Keep modules loosely coupled and interfaces explicit.
+Use automated tests to make changes safer.
+Support backward-compatible API and schema changes where possible.
+Deploy incrementally and monitor the result.
+Example — database schema migration. To rename a field safely across old and new application versions: first add the new field; write both fields; backfill old records; switch readers to the new field; then stop writing and remove the old field after all consumers have migrated.
+12 · Revision
+Chapter summary
+ReliabilityDoes it keep working correctly, including when faults happen?
+ScalabilityCan it cope with growth in load while meeting targets?
+MaintainabilityCan people operate, understand and change it over time?
+Quick comparison
+Question
+Concept
+Useful evidence
+Does it behave correctly through faults?
+Reliability
+Failure rate, recovery time, data-loss tests, correctness checks
+What happens as demand grows?
+Scalability
+Load model, capacity curves, bottleneck analysis
+How does it perform at a given load?
+Performance
+Throughput, p50/p95/p99 latency, error rate
+Can a team keep it healthy and adapt it?
+Maintainability
+Operational toil, change lead time, incident frequency, code clarity
+Interview-style questions
+1. What is the difference between a fault and a failure?
+A fault is a component-level deviation or problem. A failure is when the system as a whole stops providing its required service. Fault tolerance aims to prevent a component fault from becoming a system failure.
+2. Why are p95 and p99 often more useful than average latency?
+They expose slow-tail experiences that an average can hide. A small fraction of very slow requests can matter greatly to users, especially in systems with many dependent calls.
+3. What is the difference between scaling up and scaling out?
+Scaling up adds resources to one machine. Scaling out adds machines and distributes work, often increasing complexity around coordination, state and data partitioning.
+4. Why is replication not the same as backup?
+Replication keeps copies synchronised for availability or read capacity. It can also replicate accidental deletion or corruption. Backups preserve recoverable historical states.
+5. What are the three aspects of maintainability?
+Operability (easy to run), simplicity (easy to understand) and evolvability (easy to change).
+6. What should you measure before claiming a system is scalable?
+Define workload parameters such as request rate, read/write mix, concurrency and data growth; then set measurable targets for throughput, latency, errors and resource saturation.
+One-minute mental model
+First define what the system must do. Then ask: Will it keep doing it when components fail? (reliability) Will it keep doing it as demand grows? (scalability) Can the team keep it understandable and change it safely? (maintainability)
+Study suggestion: For each concept, explain it aloud, draw the diagram from memory, and give one example from a real application you have tested. The examples here are illustrative; real systems require workload measurements and explicit service-level targets.
+Prepared as an independent learning companion for DDIA Chapter 1.
+↑ Top
