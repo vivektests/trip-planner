@@ -12,6 +12,20 @@
 <button class="scenario" data-model="sharding"><b>03 · Sharded database</b><small>Hot partitions, skew, rebalancing</small></button>
 <button class="scenario" data-model="cache"><b>04 · Cache-aside</b><small>Hit rate, invalidation, stale data</small></button>
 <button class="scenario" data-model="queue"><b>05 · Message queue</b><small>Consumer lag, retries, duplicates</small></button>
+<button class="scenario" data-model="ratelimit"><b>06 · API rate limiter</b><small>Token bucket, burst traffic, fail-open</small></button>
+<button class="scenario" data-model="idgen"><b>07 · Distributed ID generator</b><small>Clock skew, throughput, collisions</small></button>
+<button class="scenario" data-model="url"><b>08 · URL shortener</b><small>Read/write ratio, cache, hot keys</small></button>
+<button class="scenario" data-model="crawler"><b>09 · Web crawler</b><small>Host politeness, deduplication, frontier</small></button>
+<button class="scenario" data-model="chat"><b>10 · Chat system</b><small>Connections, fan-out, regional failure</small></button>
+<button class="scenario" data-model="feed"><b>11 · News feed</b><small>Fan-out on write vs read</small></button>
+<button class="scenario" data-model="search"><b>12 · Search autocomplete</b><small>Prefix index, cache, freshness</small></button>
+<button class="scenario" data-model="video"><b>13 · Video platform</b><small>Transcoding, CDN, origin load</small></button>
+<button class="scenario" data-model="object"><b>14 · Object storage / Drive</b><small>Replication, chunks, durability</small></button>
+<button class="scenario" data-model="geo"><b>15 · Proximity / Maps</b><small>Location updates, geospatial load</small></button>
+<button class="scenario" data-model="metrics"><b>16 · Metrics & ad aggregation</b><small>Cardinality, event loss, windows</small></button>
+<button class="scenario" data-model="leaderboard"><b>17 · Gaming leaderboard</b><small>Ranking writes, top-K reads</small></button>
+<button class="scenario" data-model="reservation"><b>18 · Hotel reservation</b><small>Inventory races, holds, overselling</small></button>
+<button class="scenario" data-model="payment"><b>19 · Payment & digital wallet</b><small>Retries, idempotency, ledger</small></button>
 </div></section>
 <section class="panel"><h2>System parameters</h2><div id="controls"></div><div class="actions"><button class="btn" id="run">▶ Run 100 requests</button><button class="btn secondary" id="fail">⚡ Inject failure</button><button class="btn secondary" id="heal">↻ Heal / recover</button><button class="btn secondary" id="reset">Reset scenario</button></div><p class="hint">Changes apply immediately. Run requests to add an observation to the event log.</p></section>
 </aside>
@@ -49,7 +63,22 @@ function architecture(){
  if(model==="sharding"){a=node("Router","partition key")+'<span class="arrow">→</span>'+Array.from({length:p.shards},(_,i)=>node("Shard "+(i+1),i===0? p.skew+"% hot load":"partition",failed&&i===0,i===0&&p.skew>50)).join('<span class="arrow">⇢</span>')}
  if(model==="cache"){a=node("Client","request")+'<span class="arrow">→</span>'+node("Cache",p.hit+"% hit rate")+'<span class="arrow">→</span>'+node("Origin DB",p.origin+"ms response",failed)}
  if(model==="queue"){a=node("Producers",p.producers+" msg/s")+'<span class="arrow">→</span>'+node("Queue","backlog buffer")+'<span class="arrow">→</span>'+node("Consumers",p.consumers+" × "+p.rate+" msg/s",failed)}
- $("architecture").innerHTML=a+'<div class="arch-caption">'+(failed?"Failure injected · observe degraded behaviour":"Healthy topology · inject a failure to test resilience")+'</div>';
+
+ if(model==="ratelimit"){a=node("API clients",p.traffic+" req/s")+'<span class="arrow">→</span>'+node("Token bucket",p.limit+" refill / s")+'<span class="arrow">→</span>'+node("Backend",p.burst+" burst cap",failed)}
+ if(model==="idgen"){a=node("Callers",p.qps+" IDs/s")+'<span class="arrow">→</span>'+Array.from({length:Math.min(4,p.nodes)},(_,i)=>node("ID node "+(i+1),p.bits+" seq bits",failed&&i===0,p.clock>0)).join('<span class="arrow">⇢</span>')}
+ if(model==="url"){a=node("Redirect API",p.reads+" reads/s")+'<span class="arrow">→</span>'+node("Cache",p.hit+"% hits")+'<span class="arrow">→</span>'+node("URL mapping DB",p.writes+" writes/s",failed)}
+ if(model==="crawler"){a=node("URL frontier",p.frontier+" URLs/s")+'<span class="arrow">→</span>'+node("Deduplicator",p.dup+"% duplicates")+'<span class="arrow">→</span>'+node("Fetch workers",p.workers+" workers",failed)+'<span class="arrow">→</span>'+node("Host politeness",p.hostLimit+" req/s / host")}
+ if(model==="chat"){a=node("Clients",p.connections+" connections")+'<span class="arrow">→</span>'+node("WebSocket gateways",p.regions+" regions",failed)+'<span class="arrow">→</span>'+node("Message fan-out",p.fanout+" recipients")+'<span class="arrow">→</span>'+node("Message store","durable history")}
+ if(model==="feed"){a=node("Post service",p.posts+" posts/s")+'<span class="arrow">→</span>'+node("Fan-out",p.push+"% push")+'<span class="arrow">→</span>'+node("Feed store",p.followers+" followers")+'<span class="arrow">→</span>'+node("Feed readers",p.reads+" reads/s",failed)}
+ if(model==="search"){a=node("Prefix queries",p.qps+" qps")+'<span class="arrow">→</span>'+node("Prefix cache",p.hit+"% hits")+'<span class="arrow">→</span>'+node("Search index",p.staleness+"s delay",failed)}
+ if(model==="video"){a=node("Upload API",p.uploads+" / min")+'<span class="arrow">→</span>'+node("Transcode",p.workers+" workers",failed)+'<span class="arrow">→</span>'+node("Object store","video renditions")+'<span class="arrow">→</span>'+node("CDN",p.cdn+"% hit")}
+ if(model==="object"){a=node("Clients",p.writes+" writes/s")+'<span class="arrow">→</span>'+node("Metadata DB","object manifest")+'<span class="arrow">→</span>'+node("Storage copies",p.replicas+" replicas",failed||p.failed>0,p.replicas-p.failed<2)}
+ if(model==="geo"){a=node("Mobile devices",p.users+" devices")+'<span class="arrow">→</span>'+node("Location ingest",p.updates+" updates/min")+'<span class="arrow">→</span>'+node("Geo partitions",p.shards+" shards",failed)+'<span class="arrow">→</span>'+node("Nearby search",p.radius+" km radius")}
+ if(model==="metrics"){a=node("Event producers",p.events+" events/s")+'<span class="arrow">→</span>'+node("Ingest buffer","durable queue",failed)+'<span class="arrow">→</span>'+node("Aggregator",p.window+"s windows")+'<span class="arrow">→</span>'+node("Time-series store",p.cardinality+" series")}
+ if(model==="leaderboard"){a=node("Game servers",p.writes+" updates/s")+'<span class="arrow">→</span>'+node("Score partitions",p.shards+" shards",failed)+'<span class="arrow">→</span>'+node("Rank merge","global top "+p.topk)}
+ if(model==="reservation"){a=node("Booking clients",p.contenders+" contenders")+'<span class="arrow">→</span>'+node("Inventory authority",p.rooms+" rooms",failed,p.regions>1)+'<span class="arrow">→</span>'+node("Hold / expiry",p.hold+"s TTL")}
+ if(model==="payment"){a=node("Payment clients",p.traffic+" attempts/s")+'<span class="arrow">→</span>'+node("Payment API","idempotency "+(p.idempotent?"ON":"OFF"),failed)+'<span class="arrow">→</span>'+node("Ledger",p.replicas+" replicas")+'<span class="arrow">→</span>'+node("Settlement","reconciliation")}
+\n $("architecture").innerHTML=a+'<div class="arch-caption">'+(failed?"Failure injected · observe degraded behaviour":"Healthy topology · inject a failure to test resilience")+'</div>';
 }
 function calculate(){
  let availability,latency,throughput,risk,outcome,tradeoff,interview,explanation;
